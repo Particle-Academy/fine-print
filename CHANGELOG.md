@@ -8,6 +8,35 @@ BREAKING and says what a consumer must do.
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-11-22
+
+### Added
+
+- **Docs:** `AGENTS.md` gains "Letterhead on a PDF", the supported way to put a
+  `.docx` letterhead on a PDF: `LastWord\Agent::read($docx)`, merge its `page`
+  into the document (the document's own values win, as in last-word's
+  `templateParts` rule), then `validateAndRepair` and `toBytes`. Band images
+  pass through byte for byte. The portable exchange does not carry page setup
+  or bands, and `read.unrepresented` lists what a Word-authored letterhead lost.
+  No code changed; nothing to do.
+- Dev: `tests/Unit/Writer/LetterheadRouteTest.php` guards that route: it builds
+  the letterhead with last-word, writes it with fine-print, and asserts clean
+  validation, the bands' text on the right pages, the document-wins merge, the
+  band images' sha256 among the PDF's image streams, and that
+  `toPortable`/`fromPortable` carry no page. `particle-academy/last-word`
+  (`^0.21`, first-party) is a new dev dependency for it; it is not a runtime
+  dependency.
+
+### Changed
+
+- **BREAKING:** Laravel 13 is the minimum; an app on Laravel 12 or older can no
+  longer install this; upgrade Laravel. On Laravel 13, or without Laravel at
+  all, do nothing.
+- composer.json now declares `conflict: laravel/framework <13.0, illuminate/support <13.0`;
+  the core stays framework-free. The `suggest` entries for `illuminate/cache`
+  and `illuminate/routing` now state `^13.0`.
+- CI: re-pin org third-party allowlist to 2614224
+
 ### Fixed
 
 - **Fail-safe: tracked changes no longer print deleted text as live text.**
@@ -45,35 +74,6 @@ BREAKING and says what a consumer must do.
   - **Consumer action:** accept the changes before rendering (in last-word), or
     pass the document through `validateAndRepair()` and write its `schema`. A
     document with no `revision` key validates and writes exactly as before.
-
-## [0.9.0] - 2026-11-19
-
-### Added
-
-- **Docs:** `AGENTS.md` gains "Letterhead on a PDF", the supported way to put a
-  `.docx` letterhead on a PDF: `LastWord\Agent::read($docx)`, merge its `page`
-  into the document (the document's own values win, as in last-word's
-  `templateParts` rule), then `validateAndRepair` and `toBytes`. Band images
-  pass through byte for byte. The portable exchange does not carry page setup
-  or bands, and `read.unrepresented` lists what a Word-authored letterhead lost.
-  No code changed; nothing to do.
-- Dev: `tests/Unit/Writer/LetterheadRouteTest.php` guards that route: it builds
-  the letterhead with last-word, writes it with fine-print, and asserts clean
-  validation, the bands' text on the right pages, the document-wins merge, the
-  band images' sha256 among the PDF's image streams, and that
-  `toPortable`/`fromPortable` carry no page. `particle-academy/last-word`
-  (`^0.21`, first-party) is a new dev dependency for it; it is not a runtime
-  dependency.
-
-### Changed
-
-- **BREAKING:** Laravel 13 is the minimum; an app on Laravel 12 or older can no
-  longer install this; upgrade Laravel. On Laravel 13, or without Laravel at
-  all, do nothing.
-- composer.json now declares `conflict: laravel/framework <13.0, illuminate/support <13.0`;
-  the core stays framework-free. The `suggest` entries for `illuminate/cache`
-  and `illuminate/routing` now state `^13.0`.
-- CI: re-pin org third-party allowlist to 2614224
 
 ## [0.8.0] - 2026-11-18
 
