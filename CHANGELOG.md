@@ -8,6 +8,44 @@ BREAKING and says what a consumer must do.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Fail-safe: tracked changes no longer print deleted text as live text.**
+  last-word's model is gaining tracked-change authoring: a `revision` key on
+  runs (`insert`, `delete`, `moveFrom`, `moveTo`, `format`, with author, date,
+  name...), on paragraph and heading blocks (their mark), and on list items. The
+  validator ignores unknown keys, so such a document validated, repaired with no
+  note, and wrote a PDF with the DELETED text in it, indistinguishable from the
+  live text. Now:
+  - `validate()` refuses a `revision` key on any run, block, list item, table
+    row or cell, in the body, a table cell, a quote, a footnote, or a header or
+    footer band (a break's bands included). Each error carries
+    `code: "revision_unsupported"` beside `path` and `message`, the message says
+    to accept the changes first, and it names the change's kind, never the text.
+    `write()` / `toBytes()` throw `SchemaException` for such a document.
+  - `validateAndRepair()` accepts every change, as Word's Accept All does, with
+    one note per change at the `.revision` path: deleted and moved-from runs are
+    dropped; inserted, moved-to and reformatted runs keep their text and lose
+    the key. A paragraph or heading whose mark is deleted joins what is left of
+    it to the start of the next paragraph or heading in the same list, which
+    keeps its own properties; with none after it (the end of the list, a table,
+    a list), it is removed and the note counts the runs that went with it. A
+    deleted list item is removed and its nested items move up into its place; a
+    deleted table row or other block is dropped; a deleted cell is emptied, so
+    the columns do not shift. The kind is read as last-word-ui's fail-safe
+    reads it: `revision.type`, `revision.kind`, a bare string, or a single named
+    key (`{"delete": {...}}`). A `revision` whose kind cannot be read (unknown,
+    sources that disagree, two named keys, no kind) is treated as a DELETION,
+    also as last-word-ui does, with a note saying so: dropping text is
+    recoverable from the source, printing deleted text is not. `revision: null`
+    is removed with a note and changes nothing.
+  - Revisions are not drawn (no strike-through or underline view); this is only
+    a guard.
+  - Validation errors may now carry an optional `code`; only revision errors do.
+  - **Consumer action:** accept the changes before rendering (in last-word), or
+    pass the document through `validateAndRepair()` and write its `schema`. A
+    document with no `revision` key validates and writes exactly as before.
+
 ## [0.9.0] - 2026-11-19
 
 ### Added

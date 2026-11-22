@@ -85,6 +85,19 @@ final class Schema
     /** Boolean run flags (all optional). */
     public const RUN_FLAGS = ['bold', 'italic', 'underline', 'strike', 'code', 'smallCaps'];
 
+    /**
+     * Tracked-change kinds last-word's model can carry under a `revision` key.
+     * The writer draws none of them: validation refuses the key, and repair
+     * accepts the change ({@see Repairer}). DELETED kinds are text that must
+     * never reach the page.
+     */
+    public const REVISION_KINDS = ['insert', 'delete', 'moveFrom', 'moveTo', 'format'];
+
+    public const REVISION_DELETED = ['delete', 'moveFrom'];
+
+    /** Error code for a `revision` key, on every such validation error. */
+    public const REVISION_CODE = 'revision_unsupported';
+
     public const MAX_HEADING_LEVEL = 6;
 
     /** Smallest text size the writer draws; anything smaller reads as hidden. */
@@ -551,6 +564,41 @@ final class Schema
                 'content' => $content,
             ],
         ];
+    }
+
+    /**
+     * The kind of a `revision` value, read as last-word-ui's fail-safe reads it:
+     * a bare string (`"delete"`), `revision.type`, `revision.kind`, or a single
+     * named key (`{delete: {author, date}}`). Every source present must name the
+     * same known kind. Anything else (an unknown kind, sources that disagree,
+     * two named keys, no kind at all, any other shape) is null: UNREADABLE, which
+     * {@see Repairer} treats as a deletion, so a guess never prints deleted text.
+     */
+    public static function revisionKind(mixed $revision): ?string
+    {
+        if (is_string($revision)) {
+            return in_array($revision, self::REVISION_KINDS, true) ? $revision : null;
+        }
+        if (! is_array($revision) || array_is_list($revision)) {
+            return null;
+        }
+        $named = [];
+        foreach (['type', 'kind'] as $key) {
+            if (array_key_exists($key, $revision)) {
+                $named[] = $revision[$key];
+            }
+        }
+        foreach (self::REVISION_KINDS as $kind) {
+            if (array_key_exists($kind, $revision)) {
+                $named[] = $kind;
+            }
+        }
+        $kinds = array_values(array_unique(array_map(fn (mixed $k) => is_string($k) ? $k : "\0", $named)));
+        if (count($kinds) !== 1 || ! in_array($kinds[0], self::REVISION_KINDS, true)) {
+            return null;
+        }
+
+        return $kinds[0];
     }
 
     /** Whether a link target is one this writer will emit. */

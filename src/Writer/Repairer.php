@@ -20,6 +20,12 @@ use FinePrint\Writer\Images\Image;
  *   - a chart block is dropped, with a note saying to tabulate it
  *   - an image that cannot be embedded is dropped
  *   - margins that leave no text area are reset to one inch
+ *   - tracked changes (`revision`) are ACCEPTED, as Word's Accept All does:
+ *     deleted and moved-from runs dropped, inserted, moved-to and reformatted
+ *     runs kept; a deleted paragraph mark joins its paragraph to the next one
+ *     ({@see blocks()}); a deleted list item, table row or other block goes, a
+ *     deleted cell is emptied. A change whose kind cannot be read is treated
+ *     as a deletion (last-word-ui's fail-safe). Revisions are never drawn.
  *
  * Then any optional property still invalid is removed. Every change is
  * reported, so the agent learns what it got wrong.
@@ -36,6 +42,9 @@ final class Repairer
         'insideH', 'insideV', 'style', 'background', 'border', 'inset', 'firstHeader', 'firstFooter', 'evenHeader', 'evenFooter',
         'meta', 'author',
     ];
+
+    /** The note prefix for a tracked change whose kind cannot be read, which is accepted as a deletion. */
+    private const UNREADABLE = 'could not read the tracked change, so treated it as a deletion (fail-safe)';
 
     /** @var list<array{path: string, message: string}> */
     private array $notes = [];
@@ -160,20 +169,123 @@ final class Repairer
     }
 
     /**
+     * A list of blocks. Tracked changes on a block are accepted here, because a
+     * deleted paragraph mark reaches the NEXT block: what is left of a paragraph
+     * or heading whose mark is deleted joins the start of the next paragraph or
+     * heading in the same list, which keeps its own properties (its mark is the
+     * one that survives), as Word's Accept All does. With no paragraph or heading
+     * next (the end of the list, a table, a list...) the block is removed, and
+     * the note says how many runs went with it. A dropped block in between does
+     * not count as next.
+     *
      * @param  list<mixed>  $blocks
      * @return list<array<string, mixed>>
      */
     private function blocks(array $blocks, string $path): array
     {
         $out = [];
+        /** @var array{path: string, what: string, prefix: string, runs: list<array<string, mixed>>}|null $pending a block whose mark was deleted */
+        $pending = null;
         foreach ($blocks as $i => $block) {
-            $repaired = $this->block($block, "{$path}[{$i}]");
-            if ($repaired !== null) {
-                $out[] = $repaired;
+            $at = "{$path}[{$i}]";
+            $markDeleted = false;
+            $markPrefix = '';
+            if (is_array($block) && array_key_exists('revision', $block)) {
+                $type = is_string($block['type'] ?? null) ? $block['type'] : null;
+                $paragraph = in_array($type, ['paragraph', 'heading'], true);
+                $what = $paragraph ? $type : ($type === null ? 'block' : "{$type} block");
+                [$block, $deleted, $unreadable] = $this->acceptRevision($block, $at, $what);
+                if ($deleted && ! $paragraph) {
+                    $this->note("{$at}.revision", ($unreadable ? self::UNREADABLE : 'accepted a tracked deletion').": dropped the {$what}");
+
+                    continue;
+                }
+                $markDeleted = $deleted;
+                $markPrefix = $unreadable ? self::UNREADABLE : 'accepted a deleted paragraph mark';
             }
+            $repaired = $this->block($block, $at);
+            if ($repaired === null) {
+                continue;
+            }
+            if ($pending !== null) {
+                if (in_array($repaired['type'] ?? null, ['paragraph', 'heading'], true)) {
+                    $repaired['runs'] = array_merge($pending['runs'], $repaired['runs'] ?? []);
+                    $n = count($pending['runs']);
+                    $this->note($pending['path'], $n === 0
+                        ? "{$pending['prefix']}: nothing was left of the {$pending['what']}, so it is gone"
+                        : "{$pending['prefix']}: joined what is left of the {$pending['what']} ({$this->runCount($n)}) to the start of the next one");
+                } else {
+                    $this->stranded($pending);
+                }
+                $pending = null;
+            }
+            if ($markDeleted) {
+                $pending = ['path' => "{$at}.revision", 'what' => $repaired['type'], 'prefix' => $markPrefix, 'runs' => $repaired['runs'] ?? []];
+
+                continue;
+            }
+            $out[] = $repaired;
+        }
+        if ($pending !== null) {
+            $this->stranded($pending);
         }
 
         return $out;
+    }
+
+    /** @param array{path: string, what: string, prefix: string, runs: list<array<string, mixed>>} $pending */
+    private function stranded(array $pending): void
+    {
+        $n = count($pending['runs']);
+        $this->note($pending['path'], $n === 0
+            ? "{$pending['prefix']}: removed the {$pending['what']}, which had no text left"
+            : "{$pending['prefix']}: removed the {$pending['what']} and its {$this->runCount($n)}, as no paragraph or heading follows it to merge into");
+    }
+
+    private function runCount(int $n): string
+    {
+        return $n === 1 ? '1 run' : "{$n} runs";
+    }
+
+    /**
+     * Accept the tracked change on a block, list item, table row or cell: the
+     * key is removed, and `deleted` says the node itself was deleted, for the
+     * caller to act on and report (kept kinds are noted here). A change whose
+     * kind cannot be read ({@see Schema::revisionKind()}) is treated as a
+     * deletion, `unreadable` true, as last-word-ui's fail-safe does: dropping
+     * text that should stay is recoverable from the source, printing deleted
+     * text is not.
+     *
+     * @param  array<mixed>  $node
+     * @return array{0: array<mixed>, 1: bool, 2: bool}
+     */
+    private function acceptRevision(array $node, string $path, string $what): array
+    {
+        $revision = $node['revision'];
+        $kind = Schema::revisionKind($revision);
+        if ($revision === null) {
+            unset($node['revision']);
+            $this->note("{$path}.revision", 'removed an empty "revision"');
+
+            return [$node, false, false];
+        }
+        unset($node['revision']);
+        if ($kind === null || in_array($kind, Schema::REVISION_DELETED, true)) {
+            return [$node, true, $kind === null];
+        }
+        $this->note("{$path}.revision", 'accepted a '.self::changeName($kind)." of the {$what}: removed \"revision\"");
+
+        return [$node, false, false];
+    }
+
+    private static function changeName(string $kind): string
+    {
+        return match ($kind) {
+            'insert' => 'tracked insertion',
+            'delete' => 'tracked deletion',
+            'format' => 'tracked formatting change',
+            default => 'tracked move',
+        };
     }
 
     /** @return array<string, mixed>|null null drops the block */
@@ -298,6 +410,21 @@ final class Repairer
 
                 continue;
             }
+            if (array_key_exists('revision', $item)) {
+                [$item, $deleted, $unreadable] = $this->acceptRevision($item, $itemPath, 'list item');
+                if ($deleted) {
+                    // The item goes; its nested items are their own, and stay.
+                    $children = is_array($item['children'] ?? null) && array_is_list($item['children'])
+                        ? $this->items($item['children'], "{$itemPath}.children")
+                        : [];
+                    $n = count($children);
+                    $this->note("{$itemPath}.revision", ($unreadable ? self::UNREADABLE.': removed the list item' : 'accepted a deleted list item: removed it')
+                        .($n === 0 ? '' : ', and moved its '.($n === 1 ? '1 nested item' : "{$n} nested items").' up into its place'));
+                    array_push($out, ...$children);
+
+                    continue;
+                }
+            }
             $item['runs'] = $this->runs($item, $itemPath);
             unset($item['text']);
             if (isset($item['children'])) {
@@ -337,6 +464,14 @@ final class Repairer
 
                 continue;
             }
+            if (array_key_exists('revision', $row)) {
+                [$row, $deleted, $unreadable] = $this->acceptRevision($row, $rowPath, 'table row');
+                if ($deleted) {
+                    $this->note("{$rowPath}.revision", ($unreadable ? self::UNREADABLE : 'accepted a tracked deletion').': dropped the table row');
+
+                    continue;
+                }
+            }
             $cells = $row['cells'] ?? null;
             if (! is_array($cells) || ! array_is_list($cells)) {
                 $this->note("{$rowPath}.cells", 'defaulted missing cells to []');
@@ -355,6 +490,15 @@ final class Repairer
                     $this->note($cellPath, 'dropped non-object table cell');
 
                     continue;
+                }
+                if (array_key_exists('revision', $cell)) {
+                    [$cell, $deleted, $unreadable] = $this->acceptRevision($cell, $cellPath, 'table cell');
+                    if ($deleted) {
+                        // Emptied, not dropped: a missing cell would shift the columns after it.
+                        $this->note("{$cellPath}.revision", ($unreadable ? self::UNREADABLE : 'accepted a tracked deletion').': emptied the table cell');
+                        unset($cell['text']);
+                        $cell['blocks'] = [];
+                    }
                 }
                 $cellBlocks = $cell['blocks'] ?? null;
                 if (! is_array($cellBlocks) || ! array_is_list($cellBlocks)) {
@@ -471,6 +615,31 @@ final class Repairer
                 $this->note($runPath, 'dropped non-object run');
 
                 continue;
+            }
+            if (array_key_exists('revision', $run)) {
+                $kind = Schema::revisionKind($run['revision']);
+                if ($run['revision'] === null) {
+                    unset($run['revision']);
+                    $this->note("{$runPath}.revision", 'removed an empty "revision"');
+                } elseif ($kind === null) {
+                    // Unreadable: a deletion, footnote and all (last-word-ui's fail-safe).
+                    $this->note("{$runPath}.revision", self::UNREADABLE.': dropped the run');
+
+                    continue;
+                } elseif (in_array($kind, Schema::REVISION_DELETED, true)) {
+                    $this->note("{$runPath}.revision", $kind === 'delete'
+                        ? 'accepted a tracked deletion: dropped the deleted run'
+                        : 'accepted a tracked move: dropped the moved-from run (its text is kept where it moved to)');
+
+                    continue;
+                } else {
+                    unset($run['revision']);
+                    $this->note("{$runPath}.revision", match ($kind) {
+                        'insert' => 'accepted a tracked insertion: kept the run\'s text and removed "revision"',
+                        'moveTo' => 'accepted a tracked move: kept the moved-to run\'s text and removed "revision"',
+                        default => 'accepted a tracked formatting change: kept the run as formatted and removed "revision"',
+                    });
+                }
             }
             if (array_key_exists('footnote', $run)) {
                 array_push($out, ...$this->footnoteRun($run, $runPath));

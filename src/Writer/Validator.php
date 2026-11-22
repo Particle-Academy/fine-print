@@ -29,7 +29,7 @@ final class Validator
     /** Nesting deeper than this (quotes in cells in quotes...) is refused. */
     public const MAX_DEPTH = 8;
 
-    /** @var list<array{path: string, message: string}> */
+    /** @var list<array{path: string, message: string, code?: string}> */
     private array $errors = [];
 
     /** 'body', 'band' or 'footnote': where blocks are being checked, and so what they may hold. */
@@ -51,7 +51,7 @@ final class Validator
 
     /**
      * @param  array<string, mixed>  $doc
-     * @return list<array{path: string, message: string}>
+     * @return list<array{path: string, message: string, code?: string}>
      */
     public function validate(array $doc): array
     {
@@ -268,6 +268,7 @@ final class Validator
 
             return;
         }
+        $this->revision($block, $path, 'block');
         $type = $block['type'] ?? null;
         if (! is_string($type)) {
             $this->error("{$path}.type", 'block is missing its "type" discriminator');
@@ -394,6 +395,7 @@ final class Validator
 
                 continue;
             }
+            $this->revision($item, $itemPath, 'list item');
             $this->runs($item['runs'] ?? null, "{$itemPath}.runs");
             $this->paragraphProps($item, $itemPath);
             if (isset($item['children'])) {
@@ -441,6 +443,9 @@ final class Validator
         }
         foreach ($rows as $r => $row) {
             $rowPath = "{$path}.rows[{$r}]";
+            if (is_array($row)) {
+                $this->revision($row, $rowPath, 'table row');
+            }
             if (! is_array($row) || ! is_array($row['cells'] ?? null) || ! array_is_list($row['cells'])) {
                 $this->error("{$rowPath}.cells", 'table row requires a "cells" array');
 
@@ -451,6 +456,9 @@ final class Validator
             }
             foreach ($row['cells'] as $c => $cell) {
                 $cellPath = "{$rowPath}.cells[{$c}]";
+                if (is_array($cell)) {
+                    $this->revision($cell, $cellPath, 'table cell');
+                }
                 if (! is_array($cell) || ! is_array($cell['blocks'] ?? null) || ! array_is_list($cell['blocks'])) {
                     $this->error("{$cellPath}.blocks", 'table cell requires a "blocks" array');
 
@@ -534,6 +542,7 @@ final class Validator
 
                 continue;
             }
+            $this->revision($run, $runPath, 'run');
             if (! is_string($run['text'] ?? null)) {
                 $this->error("{$runPath}.text", array_key_exists('footnote', $run)
                     ? 'a footnote run requires "text": "" (marks are numbered for you)'
@@ -734,6 +743,28 @@ final class Validator
         if (array_key_exists('label', $block) && (! is_string($block['label']) || mb_strlen($block['label'], 'UTF-8') > Schema::FIELD_LABEL_MAX)) {
             $this->error("{$path}.label", 'label must be a string of at most '.Schema::FIELD_LABEL_MAX.' characters');
         }
+    }
+
+    /**
+     * A tracked change (last-word's `revision`), on any node that holds text.
+     * The one key this lenient validator refuses although the writer never reads
+     * it: ignored, a pending deletion prints as live text. The message names the
+     * change's kind, never the text.
+     *
+     * @param  array<mixed>  $node
+     */
+    private function revision(array $node, string $path, string $what): void
+    {
+        if (! array_key_exists('revision', $node)) {
+            return;
+        }
+        $kind = Schema::revisionKind($node['revision']);
+        $change = $kind === null ? 'a tracked change this writer cannot read' : "a tracked change (\"{$kind}\")";
+        $this->errors[] = [
+            'path' => "{$path}.revision",
+            'message' => "this {$what} carries {$change}. A PDF draws only accepted text, so a pending deletion would print as live text: accept the changes first (in last-word, or with validateAndRepair, which accepts them all as Word's Accept All does)",
+            'code' => Schema::REVISION_CODE,
+        ];
     }
 
     private function error(string $path, string $message): void

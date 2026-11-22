@@ -113,6 +113,19 @@ route against the released last-word.
 - **Fonts come from the host.** A document names a family; it can never supply
   a file or a path. Register TrueType fonts through the `fonts` option of
   `write`. `.otf` (CFF) and collections are not supported yet.
+- **Tracked changes are refused, never drawn.** A last-word document with a
+  `revision` key (on a run, a paragraph or heading, a list item, a table row or
+  cell, in the body, a header or footer, or a footnote) fails `validate()` with
+  `code: "revision_unsupported"`, and `write`/`toBytes` throw `SchemaException`,
+  because a PDF would print the deleted text as live text. Accept the changes
+  first (in last-word), or call `validateAndRepair()`, which accepts them all as
+  Word's Accept All does and notes each one: deleted and moved-from runs are
+  dropped; a paragraph whose mark is deleted joins the next paragraph or heading,
+  or is removed when none follows. Kinds are `insert`, `delete`, `moveFrom`,
+  `moveTo` and `format`, read from `revision.type`, `revision.kind`, a bare
+  string or a single named key (`{"delete": {...}}`); a change it cannot read is
+  treated as a deletion, as last-word-ui does, so check the notes if text you
+  expected is missing.
 - Links must be `http`, `https` or `mailto`. The writer never emits active
   content; read `warnings` from `write` for anything it could not honour.
 - Multi-column pages read across the columns.

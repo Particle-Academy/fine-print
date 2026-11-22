@@ -380,13 +380,18 @@ final class Agent
      * Validate a document without writing anything: a `{path, message}` list,
      * empty when the document is valid. Hand it back to the agent as-is.
      *
+     * A tracked change (a `revision` key on a run, block, list item, table row
+     * or cell, anywhere in the body, a band or a footnote) is refused with
+     * `code: "revision_unsupported"`: the PDF would print deleted text as live.
+     * Accept the changes first, or call validateAndRepair(), which accepts them.
+     *
      * Option `fields` (bool, default false) accepts the signing extension's
      * field nodes (`signatureField`, `initialsField`, `dateSignedField`). They
      * are not in the shared document model, so they are refused without it.
      *
      * @param  array<string, mixed>  $doc
      * @param  array{fields?: bool}  $options
-     * @return list<array{path: string, message: string}>
+     * @return list<array{path: string, message: string, code?: string}>
      */
     public static function validate(array $doc, array $options = []): array
     {
@@ -409,8 +414,13 @@ final class Agent
      * the document you passed). Portable content that does not validate is
      * left in place and makes the result `ok: false`.
      *
+     * Tracked changes are ACCEPTED, as Word's Accept All does: deleted and
+     * moved-from runs are dropped, inserted, moved-to and reformatted ones kept,
+     * one note per change. A change whose kind cannot be read is left in place,
+     * so the result is `ok: false` rather than a guess. See {@see Repairer}.
+     *
      * @param  array<string, mixed>  $doc
-     * @return array{ok: bool, schema: array<string, mixed>, errors: list<array{path: string, message: string}>, report?: array<string, mixed>}
+     * @return array{ok: bool, schema: array<string, mixed>, errors: list<array{path: string, message: string, code?: string}>, report?: array<string, mixed>}
      */
     public static function validateAndRepair(array $doc): array
     {

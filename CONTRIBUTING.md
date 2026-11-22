@@ -284,6 +284,12 @@ Writer invariants:
   `/URI` action, and an Info dictionary. Adding any other object type is a
   security change, and `WriterSecurityTest` searches the bytes for every
   forbidden name.
+- **`revision` is the one unknown key the validator refuses.** Ignoring it
+  prints a tracked deletion as live text. Every node that can hold text checks
+  it (`Validator::revision()`, code `revision_unsupported`); a new such node
+  must too. `Repairer` accepts changes and treats an unreadable one
+  (`Schema::revisionKind()` null) as a deletion, matching last-word-ui's
+  fail-safe: never guess a kept kind.
 - **Links are checked twice** (`Composer::style()` and `PdfWriter`), against
   `Schema::linkAllowed()`. Keep both.
 - **Model text is only ever written as a hex string** (`Syntax::hex/text`).

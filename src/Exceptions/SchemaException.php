@@ -14,7 +14,7 @@ use InvalidArgumentException;
 final class SchemaException extends InvalidArgumentException
 {
     /**
-     * @param  list<array{path: string, message: string}>  $errors
+     * @param  list<array{path: string, message: string, code?: string}>  $errors
      */
     public function __construct(string $message, public readonly array $errors = [])
     {
