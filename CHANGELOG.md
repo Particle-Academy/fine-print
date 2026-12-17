@@ -8,6 +8,14 @@ BREAKING and says what a consumer must do.
 
 ## [Unreleased]
 
+### Changed
+
+- fancy-conformance range moved to ^0.64.0 (dev-only; was 0.47.0). Test-only; no runtime change, nothing to do.
+
+### Fixed
+
+- `exchange/report-kinds`: `tracked-change` is an approximated kind (fancy-conformance 0.61.0 row 0033-tracked-change). Before this the closed list returned no classification for it. The `doc-model/shared` runner also answers last-word's shape and anchor rows (0.63.0) with an empty fine-print half, as the suite specifies. Nothing to do.
+
 ## [0.9.0] - 2026-11-22
 
 ### Added

@@ -39,7 +39,7 @@
         "illuminate/events": "^13.0",
         "illuminate/http": "^13.0",
         "illuminate/routing": "^13.0",
-        "particle-academy/fancy-conformance": "0.47.0",
+        "particle-academy/fancy-conformance": "^0.64.0",
         "particle-academy/last-word": "^0.21"
     },
     "conflict": {

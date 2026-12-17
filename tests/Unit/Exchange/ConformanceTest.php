@@ -16,8 +16,8 @@ use ParticleAcademy\Conformance\Conformance;
  * fine-print half of `doc-model/shared`.
  *
  * composer.lock is NOT committed, so the require-dev constraint is the only
- * thing CI resolves from. It is EXACT, the way fancy-expr pins it, and the
- * first two tests make that a checked claim rather than a setting (rule 4 of
+ * thing CI resolves from. It is a caret on one minor (patches only), the
+ * installed version is asserted exactly, and the first two tests make that a checked claim rather than a setting (rule 4 of
  * fancy-conformance's runners/README.md: print AND assert the pinned version).
  *
  * Rows are fed to the implementation decoded as JSON OBJECTS, not as PHP
@@ -26,7 +26,7 @@ use ParticleAcademy\Conformance\Conformance;
  * exactly that difference. The implementation accepts both decodings; the
  * object one is the one that can tell the two apart, so it is the one tested.
  */
-const FPX_PINNED_SUITE_VERSION = '0.47.0';
+const FPX_PINNED_SUITE_VERSION = '0.64.0';
 
 /** The suites this package is named an implementation of, with a floor each. */
 const FPX_SUITES = [
@@ -47,7 +47,7 @@ it('runs against the pinned fixture set, and says which', function (): void {
 it('pins the fixture set exactly in composer.json', function (): void {
     $composer = json_decode((string) file_get_contents(dirname(__DIR__, 3).'/composer.json'), true, flags: JSON_THROW_ON_ERROR);
 
-    expect($composer['require-dev']['particle-academy/fancy-conformance'] ?? null)->toBe(FPX_PINNED_SUITE_VERSION);
+    expect($composer['require-dev']['particle-academy/fancy-conformance'] ?? null)->toBe('^'.FPX_PINNED_SUITE_VERSION);
 });
 
 it('runs every exchange suite that names fine-print, and no other', function (): void {
@@ -161,6 +161,9 @@ function fpxSchemaDef(string $def): array
         'tableRow' => $table['rows']['items'],
         'tableCell' => $table['rows']['items']['properties']['cells']['items'],
         'border' => $s['$defs']['border'],
+        // fancy-conformance 0.63.0: last-word's shapes and anchors. fine-print
+        // has neither, so its half of each is an empty property set.
+        'shape', 'shapeOutline', 'anchor', 'anchorHorizontal', 'anchorVertical' => ['properties' => []],
     };
 }
 
@@ -180,6 +183,17 @@ function fpxFinePrintFields(string $def): array
 /** @return array<string, mixed> */
 function fpxFinePrintConstraint(string $path): array
 {
+    // fancy-conformance 0.63.0: last-word's anchor and shape constraints.
+    // fine-print has no anchor and no shape, so its half of each is `{}`.
+    if (in_array($path, [
+        'anchor.wrap',
+        'anchor.horizontal.offset', 'anchor.horizontal.relativeTo', 'anchor.horizontal.align',
+        'anchor.vertical.offset', 'anchor.vertical.relativeTo', 'anchor.vertical.align',
+        'shape.widthPx', 'shape.heightPx',
+    ], true)) {
+        return [];
+    }
+
     $s = Schema::jsonSchema();
     $node = match ($path) {
         'run.link' => $s['$defs']['run']['properties']['link'],
