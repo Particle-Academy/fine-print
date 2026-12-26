@@ -10,7 +10,7 @@ BREAKING and says what a consumer must do.
 
 ### Changed
 
-- Tests: the fancy-conformance pin moved from 0.64.0 to 0.69.0 (dev-only). No runtime change; nothing to do.
+- Tests: the fancy-conformance pin moved from 0.64.0 to 0.70.0 (dev-only). No runtime change; nothing to do.
 - fancy-conformance range moved to ^0.64.0 (dev-only; was 0.47.0). Test-only; no runtime change, nothing to do.
 
 ### Fixed

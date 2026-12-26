@@ -20,7 +20,7 @@ use ParticleAcademy\Conformance\Conformance;
  * composer.lock is committed), the installed version is asserted exactly, and
  * the first two tests make the pin a checked claim.
  */
-const FPC_PINNED_SUITE_VERSION = '0.69.0';
+const FPC_PINNED_SUITE_VERSION = '0.70.0';
 
 /** Exact row counts. A row lost between the exporter and the loader fails here. */
 const FPC_ROWS = [
