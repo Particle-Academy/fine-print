@@ -194,7 +194,8 @@ Agent::read($pdf, ['limits' => ['maxPages' => 200, 'timeSeconds' => 5]]);
 | `renderTimeSeconds` | 30 per rendered page | `time_budget` |
 
 Other refusals are `not_pdf`, `corrupt` and `encrypted`. A refusal message
-never quotes the file.
+never quotes the file. `text_glyph` and `font_missing` come only from
+[`Render\Drawing`](#drawing-without-a-pdf).
 
 Some damage is survived rather than refused, and is listed in
 `$read['warnings']`. That covers reference cycles, a page tree or outline that
@@ -533,6 +534,40 @@ cap; normal invariant groups need no extra buffer. Raster, clip, group/mask
 and JPEG allocations also reserve row overhead and PHP's hard
 memory-limit headroom before allocating. Unsupported nested or Matte image
 masks produce a reported placeholder.
+
+### Drawing without a PDF
+
+`Render\Drawing` draws shapes and text straight to a PNG, for a chart in an
+email or a small diagram:
+
+```php
+use FinePrint\Render\Drawing;
+use FinePrint\Render\Path;
+
+$d = new Drawing(640, 320, scale: 2.0, background: '#ffffff');   // 1280 x 640 pixels
+
+$bar = new Path;
+$bar->rect(40, 60, 24, 200);
+$d->fill($bar, '#1d4ed8');
+$d->stroke($bar, '#0f172a', width: 1);
+$d->text('Jan 2030', 52, 280, 12, '#334155', align: 'middle');
+
+$png = $d->png();
+```
+
+The origin is the top left and y grows down. `scale` is pixels per unit.
+Colours are `#rrggbb`; `fill`, `stroke` and `text` also take an `opacity`,
+`stroke` a `dash` list and `round` ends, and `text` takes `bold` and `rotate`.
+`Drawing::textWidth($text, $size)` measures a line.
+
+**Text is one glyph per character in Liberation Sans**, which covers Latin,
+Greek and Cyrillic. Arabic, Hebrew, Myanmar, Devanagari, Chinese, Japanese,
+Korean, emoji, combining marks and a few currency signs (₹) cannot be drawn.
+`Drawing::undrawable($text)` lists such characters, and `text()` refuses them
+with the reason `text_glyph` rather than drawing boxes.
+
+`maxRenderPixels`, `renderTimeSeconds` and `memoryBytes` apply (pass `limits:`);
+the size is judged before any memory is taken.
 
 ## Laravel page images
 

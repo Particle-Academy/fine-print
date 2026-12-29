@@ -28,6 +28,9 @@ final class RefusedException extends RuntimeException
         'time_budget',
         'memory_budget',
         'too_many_pixels',
+        // Render/Drawing only: text the bundled font cannot draw, or that font's file missing.
+        'text_glyph',
+        'font_missing',
     ];
 
     public function __construct(public readonly string $reason, string $message)

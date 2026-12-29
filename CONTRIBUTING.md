@@ -67,6 +67,19 @@ Renderer invariants:
   then unions them; mixed orientations would cancel where a join overlaps a
   segment.
 
+## Drawing (shapes and text without a PDF)
+
+`Render\Drawing` is a public front for `Path`, `Rasterizer`, `Stroker`,
+`Raster` and `PngEncoder`. It adds no drawing code of its own, so page
+rendering cannot change through it. Keep these:
+
+- The pixel count is judged as floats before any allocation.
+- `text()` draws one glyph per character, so it must refuse whatever that gets
+  wrong: a missing glyph, a right-to-left script, a combining mark, a control
+  character. Never draw `.notdef`.
+- fancy-cms's chart images rely on `undrawable()`, `textWidth()` and the
+  refusal reasons.
+
 ## Text (P3b)
 
 `Tf` → `Glyphs\RenderFont::load()` (once per font object per render; at most

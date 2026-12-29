@@ -8,6 +8,23 @@ BREAKING and says what a consumer must do.
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-29
+
+Nothing to do on upgrade: PDF reading, writing and page images are unchanged.
+
+### Added
+
+- **`Render\Drawing`: draw shapes and text straight to a PNG, with no PDF.**
+  `fill()`, `stroke()` and `text()` on a canvas of the size, density and
+  background you choose, then `png()`. `Drawing::textWidth()` measures a line,
+  and `Drawing::undrawable()` lists the characters the bundled font cannot draw
+  correctly, which `text()` refuses. It uses the same rasteriser, bundled font
+  and limits as page rendering, and needs no new PHP extension. Built for chart
+  images in emails; `particle-academy/fancy-cms` 0.13 uses it.
+- Two refusal reasons, thrown only by `Drawing`: `text_glyph` (text the bundled
+  font cannot draw) and `font_missing` (the font's file is not in the package).
+  Code that matches every value of `RefusedException::REASONS` gets two more.
+
 ### Changed
 
 - Tests: the fancy-conformance pin moved from 0.71.0 to 0.72.0 (dev-only). No runtime change; nothing to do.

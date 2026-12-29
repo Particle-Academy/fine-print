@@ -50,6 +50,12 @@ build the JSON, validate, lint, write).
   $options, $policy)` with an `ExportPolicy`; `describe($doc)`.
 - **Render:** pages to PNG in pure PHP, and authenticated, watermarked page
   images through the Laravel adapter (see the README).
+- **Draw:** `new Render\Drawing($width, $height, scale:, background:, limits:)`,
+  then `fill($path, '#rrggbb')`, `stroke(...)`, `text(...)` and `png()`, with no
+  PDF involved. Check text with `Drawing::undrawable($text)` first: the bundled
+  font has Latin, Greek and Cyrillic only, and `text()` throws a
+  `RefusedException` (`text_glyph`) for anything else. To put a page's chart in
+  an email, use `FancyCms\Charts\ChartImage` from `particle-academy/fancy-cms`.
 
 ## Letterhead on a PDF
 
