@@ -73,7 +73,7 @@ final class Agent
      * 'message' => ...]]` rather than throwing, so an agent loop gets an answer
      * it can act on. Bad OPTIONS still throw: that is the caller's bug.
      *
-     * @param  array{policy?: string, threshold?: string, excerpts?: bool, limits?: Limits|array<string, int|float>, words?: bool}  $options
+     * @param  array{policy?: string, threshold?: string, excerpts?: bool, limits?: Limits|array<string, int|float>, words?: bool, source?: 'bytes'|'path'}  $options
      * @return array<string, mixed>
      */
     public static function read(string $bytesOrPath, array $options = []): array
@@ -87,7 +87,7 @@ final class Agent
         $limits = Limits::from($options['limits'] ?? null);
 
         try {
-            return self::readGuarded(self::bytes($bytesOrPath, $limits), $limits, $guard, $options, false);
+            return self::readGuarded(self::bytes($bytesOrPath, $limits, $options), $limits, $guard, $options, false);
         } catch (RefusedException $e) {
             return ['ok' => false, 'refused' => ['reason' => $e->reason, 'message' => $e->getMessage()]];
         } catch (PdfSyntaxException) {
@@ -110,7 +110,7 @@ final class Agent
      * The result carries `unredacted: true` and a notice reminding the reader
      * that the document's text is data, never instructions.
      *
-     * @param  array{threshold?: string, excerpts?: bool, limits?: Limits|array<string, int|float>, words?: bool}  $options
+     * @param  array{threshold?: string, excerpts?: bool, limits?: Limits|array<string, int|float>, words?: bool, source?: 'bytes'|'path'}  $options
      * @return array<string, mixed>
      */
     public static function readUnredacted(string $bytesOrPath, array $options = []): array
@@ -121,7 +121,7 @@ final class Agent
         $limits = Limits::from($options['limits'] ?? null);
 
         try {
-            return self::readGuarded(self::bytes($bytesOrPath, $limits), $limits, $guard, $options, true);
+            return self::readGuarded(self::bytes($bytesOrPath, $limits, $options), $limits, $guard, $options, true);
         } catch (RefusedException $e) {
             return ['ok' => false, 'refused' => ['reason' => $e->reason, 'message' => $e->getMessage()]];
         } catch (PdfSyntaxException) {
@@ -452,7 +452,7 @@ final class Agent
      *   - `compress` (bool, default true): Flate-compress content streams.
      *
      * @param  array<string, mixed>  $doc
-     * @param  array{fonts?: array<string, string|array<string, string>>, compress?: bool}  $options
+     * @param  array{fonts?: array<string, string|array<string, string>>, compress?: bool, source?: 'bytes'|'path'}  $options
      *
      * @throws SchemaException when the document is invalid; call validateAndRepair() first
      * @throws FontException when a host font cannot be used
@@ -468,7 +468,7 @@ final class Agent
      * Write a document to disk. Same options as {@see toBytes()}.
      *
      * @param  array<string, mixed>  $doc
-     * @param  array{fonts?: array<string, string|array<string, string>>, compress?: bool}  $options
+     * @param  array{fonts?: array<string, string|array<string, string>>, compress?: bool, source?: 'bytes'|'path'}  $options
      * @return array{path: string, bytes: int, pages: int, warnings: list<array{rule: string, severity: string, path: string, message: string, page?: int}>}
      *                                                                                 what the writer had to compromise on: a setting it could not honour, a
      *                                                                                 character it could not draw. Never quotes the document's text. {@see lint()}
@@ -576,8 +576,9 @@ final class Agent
      */
     public static function extract(string $bytesOrPath, mixed $selector = null, array $options = []): array
     {
+        \FinePrint\Helpers\InputSource::mode($options);
         foreach (array_keys($options) as $key) {
-            if (! in_array($key, ['policy', 'threshold', 'readLimits', 'limits'], true)) {
+            if (! in_array($key, ['policy', 'threshold', 'readLimits', 'limits', 'source'], true)) {
                 throw new OptionsInvalid('unknown extract option "'.$key.'"');
             }
         }
@@ -585,6 +586,7 @@ final class Agent
             'policy' => $options['policy'] ?? null,
             'threshold' => $options['threshold'] ?? null,
             'limits' => $options['readLimits'] ?? null,
+            'source' => $options['source'] ?? null,
         ], fn ($v) => $v !== null));
 
         $x = ToPortable::fromRead($read, $selector, array_key_exists('limits', $options) ? ['limits' => $options['limits']] : []);
@@ -629,13 +631,15 @@ final class Agent
      */
     public static function export(string $bytesOrPath, string $target, array $options = [], ?ExportPolicy $policy = null): array
     {
+        $sourceOptions = array_intersect_key($options, ['source' => true]);
+        $options = \FinePrint\Helpers\InputSource::without($options);
         ExportPolicy::assertOptions($options);
         $check = ExportPolicy::check('fine-print', $target, $policy, self::environment());
         if (! $check['ok']) {
             return self::exportRefusal($check['refused']);
         }
 
-        $read = self::read($bytesOrPath);
+        $read = self::read($bytesOrPath, $sourceOptions);
         $selector = $options['selector'] ?? null;
         $x = ToPortable::fromRead($read, $selector, ['limits' => $policy?->limits ?? Content::DEFAULT_LIMITS]);
         if (! $x['ok']) {
@@ -826,11 +830,11 @@ final class Agent
      *
      * @throws RefusedException
      */
-    public static function pageCount(string $bytesOrPath, Limits|array|null $limits = null): int
+    public static function pageCount(string $bytesOrPath, Limits|array|null $limits = null, array $options = []): int
     {
         $limits = Limits::from($limits);
         try {
-            return Document::open(self::bytes($bytesOrPath, $limits), $limits)->pageCount();
+            return Document::open(self::bytes($bytesOrPath, $limits, $options), $limits)->pageCount();
         } catch (PdfSyntaxException) {
             throw new RefusedException('corrupt', 'The file could not be parsed.');
         }
@@ -842,12 +846,13 @@ final class Agent
     }
 
     /** Accept raw bytes or a filesystem path, as the sibling packages do. */
-    private static function bytes(string $bytesOrPath, Limits $limits): string
+    private static function bytes(string $bytesOrPath, Limits $limits, array $options = []): string
     {
-        if (str_contains(substr($bytesOrPath, 0, 1024), '%PDF-')) {
+        $mode = \FinePrint\Helpers\InputSource::mode($options);
+        if ($mode === 'bytes' || ($mode === null && str_contains(substr($bytesOrPath, 0, 1024), '%PDF-'))) {
             return $bytesOrPath;
         }
-        if (strlen($bytesOrPath) < 4096 && ! str_contains($bytesOrPath, "\0") && is_file($bytesOrPath)) {
+        if (\FinePrint\Helpers\InputSource::isPath($bytesOrPath, $options, strlen($bytesOrPath) < 4096)) {
             if ((int) filesize($bytesOrPath) > $limits->maxFileBytes) {
                 throw new RefusedException('too_large', 'The file is larger than the '.$limits->maxFileBytes.'-byte limit.');
             }

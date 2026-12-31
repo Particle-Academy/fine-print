@@ -8,6 +8,14 @@ BREAKING and says what a consumer must do.
 
 ## [Unreleased]
 
+### Security
+
+- Apps receiving PDF or font contents should pass `source => 'bytes'` in their
+  read or host-font options; these inputs are then never interpreted as local
+  filenames. Use `source => 'path'` only for authorized local files; a missing
+  path fails without a contents fallback. Omitted source keeps legacy local
+  guessing. Stream-wrapper addresses are no longer opened as input files.
+
 ## [0.10.0] - 2026-12-29
 
 Nothing to do on upgrade: PDF reading, writing and page images are unchanged.

@@ -34,6 +34,19 @@ build the JSON, validate, lint, write).
 
 `FinePrint\Agent` is the agent surface; every method is static.
 
+The app chooses `source`, never the model: pass `['source' => 'bytes']` for
+uploaded contents to `read`, `readUnredacted`, `extract` and `export`. Use
+`pageCount($contents, $limits, ['source' => 'bytes'])` for the count alone.
+Bytes mode never looks for a file. `source => 'path'` requires an authorized
+local filename and fails if it cannot be read, without parsing it as contents.
+Omission keeps legacy local guessing; `scheme://` is never opened as a file.
+
+For host-supplied fonts, `write`, `toBytes` and `lint` also accept `source` in
+their options; `new Writer\Fonts\FontBook($fonts, ['source' => 'bytes'])` does
+the same directly. It applies to every supplied font. If trusted local fonts
+and uploaded fonts are mixed, read the authorized local fonts in the app first
+and pass all fonts as bytes. This is host configuration, not document JSON.
+
 - **Read:** `Agent::read($pathOrBytes, $options)` returns `ok`, `pageCount`,
   `pages` (`text` in reading order, guarded), `guard` findings,
   `activeContent`, `notice`, `redacted`, ... Options: `policy`
@@ -63,7 +76,7 @@ The supported way to put a `.docx` letterhead on a fine-print PDF goes through
 the shared document model. Install both packages (`particle-academy/last-word`
 reads the `.docx`, this package writes the PDF), then:
 
-1. **Read the letterhead:** `$read = LastWord\Agent::read($docx);`
+1. **Read the letterhead contents:** `$read = LastWord\Agent::read($docx, ['source' => 'bytes']);`
 2. **Merge `$read['page']` into your document** (`size`, `margins`, `header`,
    `footer`, `firstHeader`, `firstFooter`). The document's own values win, the
    same rule as last-word's `templateParts`: `size`, `orientation` and each

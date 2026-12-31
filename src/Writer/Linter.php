@@ -45,7 +45,7 @@ final class Linter
             return array_map(fn (array $e) => ['rule' => 'schema', 'severity' => 'error', 'path' => $e['path'], 'message' => $e['message']], $errors);
         }
 
-        $out = (new PdfWriter(['fonts' => $options['fonts'] ?? []]))->write($doc);
+        $out = (new PdfWriter(['fonts' => $options['fonts'] ?? []] + array_intersect_key($options, ['source' => true])))->write($doc);
         $findings = $out['diagnostics'];
 
         foreach ($out['stranded'] as $page) {

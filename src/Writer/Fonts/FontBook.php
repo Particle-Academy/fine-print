@@ -66,8 +66,9 @@ final class FontBook
      *
      * @throws FontException
      */
-    public function __construct(array $hostFonts = [])
+    public function __construct(array $hostFonts = [], array $options = [])
     {
+        \FinePrint\Helpers\InputSource::mode($options);
         foreach ($hostFonts as $family => $spec) {
             if (! is_string($family) || trim($family) === '') {
                 throw new FontException('A host font needs a family name.');
@@ -82,7 +83,7 @@ final class FontBook
                     throw new FontException('Host font "'.$family.'": faces are regular, bold, italic and boldItalic, each a path or bytes.');
                 }
                 try {
-                    $tt = TrueType::parse(self::bytes($source));
+                    $tt = TrueType::parse(self::bytes($source, $options));
                 } catch (FontException $e) {
                     throw new FontException('Host font "'.$family.'" ('.$face.'): '.$e->getMessage());
                 }
@@ -159,9 +160,14 @@ final class FontBook
         return $out;
     }
 
-    private static function bytes(string $source): string
+    private static function bytes(string $source, array $options = []): string
     {
-        if (strlen($source) < 4096 && ! str_contains($source, "\0") && is_file($source)) {
+        try {
+            $isPath = \FinePrint\Helpers\InputSource::isPath($source, $options, strlen($source) < 4096);
+        } catch (\RuntimeException $error) {
+            throw new FontException('could not read the font source path', 0, $error);
+        }
+        if ($isPath) {
             $bytes = file_get_contents($source);
             if ($bytes === false) {
                 throw new FontException('could not read the font file');

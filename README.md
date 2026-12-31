@@ -47,10 +47,26 @@ composer require particle-academy/fine-print
 
 ## Quickstart
 
+Choose the input source in application code: pass `['source' => 'bytes']` for
+uploaded contents, and `['source' => 'path']` for a local filename the app has
+authorized. Bytes mode never looks up the input as a filename. Path mode
+requires a readable local file and never falls back to parsing the filename.
+Omitting `source` preserves local path-or-contents guessing for compatibility;
+strings beginning with `scheme://` are never opened as files in either mode.
+Do not let a model or an upload choose this option.
+
+The same option applies to `readUnredacted`, `extract` and `export`;
+`pageCount` takes it as its third argument, after limits. For host-supplied
+`fonts`, pass it to `write`, `toBytes` or `lint`, or as the second argument of
+`Writer\Fonts\FontBook`. It selects the source for every supplied font. To mix
+trusted local fonts and uploaded fonts, load the authorized local files in the
+app first and pass all fonts as bytes. The model's document and guide do not
+choose filesystem access.
+
 ```php
 use FinePrint\Agent;
 
-$read = Agent::read('/path/to/upload.pdf');      // bytes work too
+$read = Agent::read($uploadedContents, ['source' => 'bytes']);
 
 if (! $read['ok']) {
     // Refused: not a PDF, needs a password, damaged beyond repair, or over a limit.
@@ -67,7 +83,7 @@ For a host that only needs the page count (and wants an exception, not a
 shape, on a bad file):
 
 ```php
-Agent::pageCount($bytes);       // throws FinePrint\Exceptions\RefusedException
+Agent::pageCount($bytes, null, ['source' => 'bytes']); // throws RefusedException
 ```
 
 ## The agent-read guard
@@ -246,7 +262,7 @@ Words with their positions, the shape pdfplumber's `extract_words` gives, for
 rebuilding table rows or columns from where text sits on the page.
 
 ```php
-$read = Agent::read($bytes, ['words' => true]);   // guarded; off by default
+$read = Agent::read($bytes, ['source' => 'bytes', 'words' => true]); // guarded
 $read['pages'][0]['words'];
 // 12 pt Helvetica drawn at (72, 720) on a Letter page:
 // [['text' => 'V-101', 'x0' => 72.0, 'x1' => 104.016, 'top' => 63.384, 'bottom' => 74.484], ...]

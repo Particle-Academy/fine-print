@@ -36,7 +36,7 @@ final class PdfWriter
     public const PRODUCER = 'fine-print (particle-academy/fine-print)';
 
     /**
-     * @param  array{fonts?: array<string, string|array<string, string>>, compress?: bool}  $options
+     * @param  array{fonts?: array<string, string|array<string, string>>, compress?: bool, source?: 'bytes'|'path'}  $options
      */
     public function __construct(private readonly array $options = []) {}
 
@@ -46,7 +46,7 @@ final class PdfWriter
      */
     public function write(array $doc): array
     {
-        $fonts = new FontBook($this->options['fonts'] ?? []);
+        $fonts = new FontBook($this->options['fonts'] ?? [], array_key_exists('fonts', $this->options) ? array_intersect_key($this->options, ['source' => true]) : []);
         $images = new ImageStore();
         $diagnostics = new Diagnostics();
 
