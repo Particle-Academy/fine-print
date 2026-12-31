@@ -8,13 +8,18 @@ BREAKING and says what a consumer must do.
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-31
+
 ### Security
 
-- Apps receiving PDF or font contents should pass `source => 'bytes'` in their
-  read or host-font options; these inputs are then never interpreted as local
-  filenames. Use `source => 'path'` only for authorized local files; a missing
-  path fails without a contents fallback. Omitted source keeps legacy local
-  guessing. Stream-wrapper addresses are no longer opened as input files.
+- **An app can now say whether an input is contents or a file name.** `Agent::read()` takes either and guesses,
+  so contents that somebody sent, and that are really the name of a file, were read as that file. The new
+  option `source` ends the guess: `'bytes'` never looks at the disk, `'path'` opens a local file and fails when
+  it is not there. `readUnredacted()`, `extract()`, `export()` and `pageCount()` (a new third argument) take it
+  too, and so do `write()`, `toBytes()` and `lint()` for the fonts an app passes.
+  **Consumer action:** pass `['source' => 'bytes']` wherever the contents come from an upload, a user or a
+  model: `Agent::read($contents, ['source' => 'bytes'])`. Nothing to do where you pass a file name of your own.
+- **An address such as `https://...` or `phar://...` is never opened as a file**, with or without the option.
 
 ## [0.10.0] - 2026-12-29
 
