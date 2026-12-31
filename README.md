@@ -104,7 +104,7 @@ the outline) or inside hidden text are raised to `high`.
 ### Policies
 
 ```php
-Agent::read($pdf, ['policy' => 'redact']);   // the default
+Agent::read($pdf, ['source' => 'bytes', 'policy' => 'redact']);   // the default
 ```
 
 - **`flag`**: content unchanged, findings attached. For files you trust.
@@ -121,8 +121,8 @@ is available only as a deliberate second call, which a host may or may not
 expose as a tool:
 
 ```php
-$read = Agent::read($pdf);              // redacted, with $read['notice'] saying so
-$open = Agent::readUnredacted($pdf);    // original text, findings attached, unredacted: true
+$read = Agent::read($pdf, ['source' => 'bytes']);              // redacted, with $read['notice'] saying so
+$open = Agent::readUnredacted($pdf, ['source' => 'bytes']);    // original text, findings attached, unredacted: true
 ```
 
 `readUnredacted()` always uses the `flag` policy and ignores a `policy`
@@ -189,7 +189,7 @@ the hostile-input bar. Limits are in `FinePrint\Limits` and every one can be
 overridden:
 
 ```php
-Agent::read($pdf, ['limits' => ['maxPages' => 200, 'timeSeconds' => 5]]);
+Agent::read($pdf, ['source' => 'bytes', 'limits' => ['maxPages' => 200, 'timeSeconds' => 5]]);
 ```
 
 | limit | default | refusal reason |
